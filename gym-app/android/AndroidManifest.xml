@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gymorhome.app"
-    android:versionCode="1"
-    android:versionName="1.0">
+    android:versionCode="2"
+    android:versionName="1.1">
 
     <!-- Raise versionCode for every APK that should install over an older one. -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
-    <!-- No INTERNET permission: everything the app needs is inside the APK. -->
+    <!-- Only for syncing with the user's own PC, once they have linked it (PcSync.java).
+         Everything else the app needs is inside the APK, and its page is kept offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
@@ -15,6 +17,9 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
+    <!-- Cleartext: a PC on the home network or tailnet may only offer plain http. A network
+         security config cannot name address ranges, so PcSync.java enforces them instead:
+         http to private and Tailscale addresses only, https for everything else. -->
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -23,7 +28,8 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true">
 
         <!-- fontScale is left out of configChanges on purpose: a recreated WebView
              picks up the new system text size, a kept one would not. -->
@@ -37,6 +43,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- gymorhome://link with the extra "code", from the PC's "Link this phone" page. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gymorhome" android:host="link" />
             </intent-filter>
         </activity>
 

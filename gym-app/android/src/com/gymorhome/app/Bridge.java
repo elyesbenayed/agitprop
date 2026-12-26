@@ -2,6 +2,7 @@ package com.gymorhome.app;
 
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.webkit.JavascriptInterface;
@@ -115,6 +116,31 @@ final class Bridge {
                 activity.openUrl(url);
             }
         });
+    }
+
+    /** Answers with window.onSyncReply(id, status, text), see PcSync. */
+    @JavascriptInterface
+    public void sync(final String id, final String url, final String token, final String body) {
+        new Thread("sync") {
+            @Override public void run() {
+                PcSync reply = PcSync.post(url, token, body);
+                final String arguments = MainActivity.quote(id) + ", " + reply.status + ", "
+                        + MainActivity.quote(reply.text);
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        // Once the activity is gone, so is the page that asked. A new page has
+                        // its own requests and must not take this answer for one of them.
+                        if (!activity.isDestroyed()) MainActivity.callPage("onSyncReply", arguments);
+                    }
+                });
+            }
+        }.start();
+    }
+
+    /** The phone's model, such as "SM-S921B". */
+    @JavascriptInterface
+    public String device() {
+        return Build.MODEL;
     }
 
     static File pendingExport(Context context) {

@@ -70,7 +70,25 @@ public final class MainActivity extends Activity {
         applyColours();
         // The page beeps on the media stream; Samsung phones can point the volume keys elsewhere.
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        // A recreated activity gets its first intent again, and so does one reopened from the
+        // recent apps: that link has been dealt with.
+        boolean replayed = state != null
+                || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if (!replayed) takeLinkCode(getIntent());
         web.loadUrl(PAGE);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        takeLinkCode(intent);
+    }
+
+    /** gymorhome://link, opened from the PC's "Link this phone" page. The page asks before linking. */
+    private static void takeLinkCode(Intent intent) {
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        String code = intent.getStringExtra("code");
+        if (code != null) callPage("onLinkCode", quote(code));
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -82,6 +100,7 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false); // file:///android_asset/ keeps working
         settings.setAllowContentAccess(false);
+        settings.setBlockNetworkLoads(true); // the page stays offline, only PcSync goes out
         // Web fonts are CORS requests, which WebView can refuse between file: URLs, assets
         // included. Safe here: only our own page runs, and file access is off.
         settings.setAllowFileAccessFromFileURLs(true);

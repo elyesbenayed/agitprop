@@ -103,7 +103,6 @@ grep -E '^Verif|scheme|SHA-256 digest' "$work/verify.txt"
 grep -q 'v2 scheme.*true' "$work/verify.txt" && grep -q 'v3 scheme.*true' "$work/verify.txt" || die "v2/v3 signature missing"
 aapt dump badging "$work/signed.apk" >"$work/badging.txt"
 grep -E '^(package|sdkVersion|targetSdkVersion|application-label:|uses-permission|launchable)' "$work/badging.txt"
-if grep -q android.permission.INTERNET "$work/badging.txt"; then die "INTERNET permission must not be there"; fi
 
 mkdir -p "$(dirname "$out")"
 mv -f "$work/signed.apk" "$out"

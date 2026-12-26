@@ -18,6 +18,10 @@ final class Store {
 
     private Store() {}
 
+    static final class TooLargeException extends IOException {
+        private static final long serialVersionUID = 1;
+    }
+
     /** Saved JSON, or "" when nothing has been saved yet. */
     static synchronized String load(File dir) {
         File file = new File(dir, NAME);
@@ -95,7 +99,7 @@ final class Store {
             byte[] buffer = new byte[64 * 1024];
             int n;
             while ((n = in.read(buffer)) != -1) {
-                if (n > limit - bytes.size()) throw new IOException("too large");
+                if (n > limit - bytes.size()) throw new TooLargeException();
                 bytes.write(buffer, 0, n);
             }
             return bytes.toByteArray();
