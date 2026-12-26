@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gym or Home</string>
+    <string name="channel_rest">Rest timer</string>
+    <string name="channel_rest_description">Tells you when your rest is over while the app is in the background</string>
+</resources>
