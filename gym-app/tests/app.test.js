@@ -136,6 +136,16 @@ const url = 'file://' + path.resolve(__dirname, '../web/index.html');
   await fresh(); await startPush(); await box(at, 0).fill('60'); await act('tick', `${at},0`); await act('back'); await act('back').catch(() => {}); await page.evaluate(() => A.home());   // rest bar over a draft routine asks first
   await act('newRoutine'); await act('pick', 'routine'); await act('toggle', 'squat'); await act('pickDone'); await page.locator('.resttime').click(); assert.match(await page.locator('.panel').innerText(), /Leave without saving/);
 
+  await act('confirmYes'); await jump(2 * 86400); await page.evaluate(() => A.startGym('gym-push'));   // unfinished workout is saved before a new one starts, and prefills it
+  assert.match(await page.locator('.panel').innerText(), /will be saved in History/); await act('confirmYes'); d = await db();
+  assert.equal(d.workouts.length, 1); assert(d.workouts[0].end - d.workouts[0].start < 10 * 60000); assert.equal(d.active.items[at].sets[0].kg, 60);
+  await jump(2 * 86400); await act('tick', `${at},0`); d = await db(); assert.equal(d.active.start, d.active.last, 'a workout opened days ago starts at its first set');
+
+  await fresh({ workouts: [past('bench-press', [set(60, 8)]), past('bench-press', [set(62.5, 8), set(62.5, 7)], 7), past('bench-press', [set(80, 8)], 9)] });   // correcting an old session
+  await page.evaluate(() => A.editSession('w7')); assert.match(await page.locator('.prev').first().innerText(), /^60/, 'last time means before that session');
+  await act('itemMenu', 0); await act('swap'); await act('toggle', 'db-bench-press'); await act('finish');
+  d = await db(); assert.deepEqual(d.workouts[1].items.map(i => [i.ex, i.sets.map(q => q.kg + 'x' + q.reps)]), [['db-bench-press', ['62.5x8', '62.5x7']]]);
+
   // layout at small size with large text: player controls stay on screen, nothing overflows sideways
   for (const [w, h] of [[360, 660], [360, 740], [412, 915]]) {
     await page.setViewportSize({ width: w, height: h }); await fresh({ mode: 'home' });

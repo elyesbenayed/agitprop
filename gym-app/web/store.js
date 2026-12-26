@@ -100,11 +100,11 @@ function setText(e, s) {
 /** How many times the exercise at position i already appeared earlier in the list. */
 const nthOf = (items, i) => items.slice(0, i).filter(q => q.ex === items[i].ex).length;
 /** Most recent logged sets for the nth appearance of an exercise, ignoring timed home sessions that hold no reps. */
-function lastSets(id, exceptId, nth = 0) {
+function lastSets(id, exceptId, nth = 0, before = Infinity) {
   const e = ex(id);
   for (let i = db.workouts.length - 1; i >= 0; i--) {
     const w = db.workouts[i];
-    if (w.id === exceptId) continue;
+    if (w.id === exceptId || w.start >= before) continue;
     const all = w.items.filter(it => it.ex === id).map(it => it.sets.filter(s => (e.track === 't' ? s.secs != null : s.reps != null))).filter(sets => sets.length);
     if (all.length) return { sets: all[nth] || all[0], when: w.start };
   }

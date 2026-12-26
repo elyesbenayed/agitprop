@@ -276,7 +276,7 @@ function plateHint(it, e) {
   return `<p class="plates"><svg viewBox="0 0 120 44" aria-hidden="true"><rect class="rod" x="0" y="20" width="112" height="4" rx="2"/><rect class="collar" x="20" y="14" width="4" height="16" rx="1"/>${rects}</svg><span>${plates.length ? plates.map(fmt).join(' + ') + ' on each side' : 'Just the bar'}${left ? `, ${fmt(left)} kg short` : ''}</span></p>`;
 }
 function exerciseCard(it, i, w) {
-  const e = ex(it.ex), last = lastSets(it.ex, w.editing || w.id, nthOf(w.items, i)), mins = inMinutes(e);
+  const e = ex(it.ex), last = lastSets(it.ex, w.editing || w.id, nthOf(w.items, i), w.editing ? w.start : Infinity), mins = inMinutes(e);
   const cols = e.track === 'w' ? 'c4' : 'c3';
   const inp = (j, k, v, label) => `<input inputmode="decimal" enterkeyhint="done" autocomplete="off" data-i="${i}" data-j="${j}" data-k="${k}" value="${v}" aria-label="${label}, set ${j + 1}" placeholder="–">`;
   const rows = it.sets.map((s, j) => {
@@ -288,21 +288,31 @@ function exerciseCard(it, i, w) {
   return `<section class="card"><div class="cardhead"><button class="who" data-a="exercise" data-x="${esc(it.ex)}">${thumb(e)}<span><strong>${esc(e.name)}</strong><span class="meta">${[it.target, 'rest ' + durText(it.rest)].filter(Boolean).join(', ')}</span></span></button>${btn('itemMenu', i, icon('more'), 'ico', `aria-label="${esc(e.name)} options"`)}</div>
   ${plateHint(it, e)}<div class="set-row headrow ${cols}"><span>Set</span><span>Last time</span>${head}<span></span></div>${rows}${btn('addSet', i, icon('plus') + 'Add set', 'quiet addset')}</section>`;
 }
+const tickedItems = w => w.items.map(it => ({ ...it, sets: it.sets.filter(s => s.done) })).filter(it => it.sets.length);
+/** Move a workout to the history. If Finish was forgotten it ended at the last ticked set, not now. */
+function storeWorkout(w) {
+  const done = { ...w, items: tickedItems(w), end: w.last && Date.now() - w.last > 30 * 60000 ? w.last + 60000 : Date.now() }; delete done.last;
+  db.workouts.push(done); db.workouts.sort((a, b) => a.start - b.start); return done;
+}
+/** items is a function: the sets are prefilled only after a previous workout has been saved. */
 function startWorkout(name, items, prog) {
-  const begin = () => { db.active = { id: uid(), type: 'gym', name, prog: prog || '', start: Date.now(), end: null, items }; stopRest(); saveNow(); stack = []; go('workout'); };
-  if (db.active) ask('Replace the current workout?', `"${db.active.name}" is still in progress. Its sets will be lost.`, 'Replace it', begin, true); else begin();
+  const begin = () => { db.active = { id: uid(), type: 'gym', name, prog: prog || '', start: Date.now(), end: null, items: items() }; stopRest(); saveNow(); stack = []; go('workout'); };
+  const w = db.active; if (!w) return begin();
+  const n = tickedItems(w).reduce((a, it) => a + it.sets.length, 0);
+  if (w.editing) ask('Stop editing?', `Your changes to "${w.name}" will be lost. The saved session stays as it was.`, 'Stop editing and start', begin, true);
+  else if (n) ask('Save the current workout first?', `"${w.name}" was never finished. Its ${plural(n, 'ticked set')} will be saved in History.`, 'Save it and start', () => { storeWorkout(w); begin(); });
+  else begin();
 }
 function finishWorkout() {
-  const w = db.active;
-  const items = w.items.map(it => ({ ...it, sets: it.sets.filter(s => s.done) })).filter(it => it.sets.length);
+  const w = db.active, items = tickedItems(w);
   if (!items.length) { toast('Tick at least one set first.'); return; }
   const save = () => {
-    const isEdit = w.editing;
-    // Forgot to press Finish: the workout ended at the last ticked set, not now.
-    const end = isEdit ? w.end : w.last && Date.now() - w.last > 30 * 60000 ? w.last + 60000 : Date.now();
-    const done = { ...w, items, end }; delete done.editing; delete done.last;
-    if (isEdit) { done.id = isEdit; const at = db.workouts.findIndex(x => x.id === isEdit); if (at >= 0) db.workouts[at] = done; else db.workouts.push(done); } else db.workouts.push(done);
-    db.workouts.sort((a, b) => a.start - b.start);
+    const isEdit = w.editing; let done;
+    if (isEdit) {
+      done = { ...w, items, id: isEdit }; delete done.editing; delete done.last;
+      const at = db.workouts.findIndex(x => x.id === isEdit); if (at >= 0) db.workouts[at] = done; else db.workouts.push(done);
+      db.workouts.sort((a, b) => a.start - b.start);
+    } else done = storeWorkout(w);
     db.active = null; stopRest(); saveNow(); stack = [];
     if (isEdit) { tab = 'history'; go('session', { id: done.id }); toast('Changes saved.'); } else { tab = 'train'; go('summary', { id: done.id }); chime(); }
   };
@@ -416,9 +426,9 @@ const A = {
   link(u) { bridge ? bridge.openUrl(u) : window.open(u, '_blank'); },
   video(id) { setPaused(true); A.link('https://www.youtube.com/results?search_query=' + encodeURIComponent(ex(id).name.toLowerCase() + ' exercise proper form')); },
 
-  startGym(id) { const p = findProgram(id); startWorkout(p.name, itemsFromPlan(p.items), p.id); },
-  startEmpty() { startWorkout('Workout', [], ''); },
-  startThis(id) { startWorkout(ex(id).name, [itemFromPlan({ ex: id, sets: ex(id).group === 'cardio' ? 1 : 3 })], ''); },
+  startGym(id) { const p = findProgram(id); startWorkout(p.name, () => itemsFromPlan(p.items), p.id); },
+  startEmpty() { startWorkout('Workout', () => [], ''); },
+  startThis(id) { startWorkout(ex(id).name, () => [itemFromPlan({ ex: id, sets: ex(id).group === 'cardio' ? 1 : 3 })], ''); },
   addThis(id) { db.active.items.push(itemFromPlan({ ex: id, sets: ex(id).group === 'cardio' ? 1 : 3 })); saveNow(); A.openActive(); window.scrollTo(0, 1e6); toast('Added.'); },
   openActive() {
     if (!db.active) return;
@@ -433,7 +443,11 @@ const A = {
       if (need) { const f = document.querySelector(`input[data-i="${i}"][data-j="${j}"][data-k="${need}"]`); f && f.focus(); toast(need === 'kg' ? 'Enter the weight first.' : 'Fill this in first.'); return; }
     }
     s.done = !s.done; buzz(20);
-    if (s.done && !db.active.editing) db.active.last = Date.now();
+    if (s.done && !db.active.editing) {   // a gap of hours is not training time
+      const w = db.active, now = Date.now(), old = t => now - t > 3 * 36e5;
+      if (old(w.start) && !w.items.some(q => q.sets.some(z => z.done && z !== s))) w.start = w.last = now;
+      else if (!w.last || !old(w.last)) w.last = now;
+    }
     if (s.done) {   // the next set usually repeats this one
       const n = it.sets[j + 1]; if (n && !n.done && n.kg == null) n.kg = s.kg;
       if (!db.active.editing) {
@@ -461,8 +475,11 @@ const A = {
     const s = topView(), plan = id => ({ ex: id, sets: ex(id).group === 'cardio' ? 1 : 3, reps: ex(id).track === 't' ? null : 10, secs: ex(id).track === 't' && s.to === 'routine' ? (inMinutes(ex(id)) ? 600 : 30) : null, rest: ex(id).group === 'cardio' ? 0 : 90 });
     stack.pop();
     if (s.to === 'routine') topView().draft.items.push(...s.picked.map(plan));
-    else if (s.to === 'swap') {   // sets already ticked stay logged; when correcting a past session a swap means "wrong exercise"
-      const old = db.active.items[s.at], did = db.active.editing ? [] : old.sets.filter(q => q.done);
+    else if (s.to === 'swap' && db.active.editing) {   // correcting a past session: same sets, right exercise
+      const old = db.active.items[s.at], to = ex(s.picked[0]).track, same = to === ex(old.ex).track;
+      db.active.items[s.at] = { ...old, ex: s.picked[0], target: '', sets: same ? old.sets : old.sets.map(q => ({ kg: null, reps: to === 't' ? null : q.reps, secs: to === 't' ? q.secs : null, done: q.done && to !== 'w' && (to === 't' ? q.secs : q.reps) != null })) };
+    } else if (s.to === 'swap') {   // sets already ticked stay logged under the old exercise
+      const old = db.active.items[s.at], did = old.sets.filter(q => q.done);
       const it = { ...itemFromPlan({ ...plan(s.picked[0]), sets: Math.max(1, old.sets.length - did.length) }), rest: old.rest };
       db.active.items.splice(s.at, 1, ...(did.length ? [{ ...old, sets: did }] : []), it);
     }
@@ -491,7 +508,7 @@ const A = {
   },
   sessionToRoutine(id) { const w = db.workouts.find(x => x.id === id); go('routine', { isNew: true, draft: { id: uid(), name: w.name === 'Workout' ? '' : w.name, blurb: '', items: planFrom(w) } }); },
 
-  repeat(id) { const w = db.workouts.find(x => x.id === id); startWorkout(w.name, itemsFromPlan(planFrom(w)), w.prog); },
+  repeat(id) { const w = db.workouts.find(x => x.id === id); startWorkout(w.name, () => itemsFromPlan(planFrom(w)), w.prog); },
   editSession(id) { if (db.active) { toast('Finish or discard your current workout first.'); return; } const w = db.workouts.find(x => x.id === id); db.active = { ...clone(w), editing: w.id }; db.active.items.forEach(i => i.sets.forEach(s => { s.done = true; })); saveNow(); stack = []; go('workout'); },
   deleteSession(id) { ask('Delete this session?', 'It disappears from your history and records.', 'Delete', () => { db.workouts = db.workouts.filter(w => w.id !== id); saveNow(); stack = stack.filter(s => s.v !== 'session'); render(0); }, true); },
 

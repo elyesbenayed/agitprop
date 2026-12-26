@@ -178,4 +178,6 @@ input::placeholder { color: var(--muted); opacity: .8; }
 .player { height: 100vh; min-height: 0; padding-bottom: 12px; } .player > * { flex: none; }
 .player .figbtn { flex: 1 1 0; min-height: 90px; } .player .hero { height: 100%; max-height: none; }
 /* Keyboard open: the rest bar would sit on top of the box being typed in. */
-@media (max-height: 620px) { body:has(.set-row input:focus) #rest { display: none; } }
+@media (max-height: 620px) { body:has(.set-row input:focus, #q:focus) #rest, body:has(#q:focus) :is(.dock, #tabs) { display: none; } }
+body.resting #app[class^="v-"] { padding-bottom: 200px; }
+.mini b, .mini .meta { white-space: nowrap; } .minis .mini { flex: 1 1 auto; }
