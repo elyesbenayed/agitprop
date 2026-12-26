@@ -51,21 +51,25 @@ function share(p) {
 function nextUp() {
   const mine = db.routines.filter(r => !isPlan(r)), all = [...mine, ...GYM_PROGRAMS], split = ['gym-push', 'gym-pull', 'gym-legs'];
   const lastOf = p => { const w = db.workouts.filter(x => x.prog === p.id).pop(); return w ? w.start : 0; };
-  let list = all.filter(p => lastOf(p) && daysSince(lastOf(p)) <= 45);
+  const recent = t => t && daysSince(t) <= 45, main = q => (Object.entries(share(q)).sort((a, b) => b[1] - a[1])[0] || [])[0];
+  let list = all.filter(p => recent(lastOf(p)));
+  if (!list.length && db.workouts.some(w => w.type === 'gym' && recent(w.start))) list = all.filter(p => mine.includes(p) || split.includes(p.id));   // trains, but only prepared or loose sessions
+  if (list.some(p => mine.includes(p))) list = all.filter(p => list.includes(p) || (mine.includes(p) && !lastOf(p)));   // a routine that never had its turn
   if (list.some(p => split.includes(p.id))) list = all.filter(p => list.includes(p) || split.includes(p.id));   // one day of a split calls for the others
   if (!list.length) { const p = mine[0] || GYM_PROGRAMS.find(x => x.id === 'gym-full'); return { p, why: mine[0] ? 'Your own routine' : 'A bit of everything, good to start with' }; }
+  list = list.filter(p => mine.includes(p) || !list.some(q => mine.includes(q) && main(q) === main(p) && lastOf(q) > lastOf(p)));   // replaced by one's own version
   // Each session counts for its main muscles only. An average would put push and pull behind legs for ever, as those two share arms and shoulders.
-  const waited = Object.fromEntries(muscles().map(m => [m.group, m.daysSince ?? 9999])), main = q => (Object.entries(share(q)).sort((a, b) => b[1] - a[1])[0] || [])[0];
+  const waited = Object.fromEntries(muscles().map(m => [m.group, m.daysSince ?? 9999]));
   const p = list.map(q => [waited[main(q)] ?? daysSince(lastOf(q)), -lastOf(q), q]).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0][2], group = main(p), since = waited[group];
   if (!group) return { p, why: 'Last done ' + ago(lastOf(p)) };
   return { p, why: since === 9999 ? `No ${group} logged yet` : `${upper(group)} last trained ${since ? ago(Date.now() - since * DAY) : 'today'}` };
 }
 /** The home session closest to a gym session, for the days you would rather not go. */
 function lazyFor(p) {
-  const want = p ? share(p) : {}, today = db.workouts.filter(w => daysSince(w.start) === 0).map(w => w.prog);
+  const want = p ? share(p) : {}, done = db.workouts.filter(w => daysSince(w.start) <= 7).map(w => w.prog);   // not the same one every time
   const best = HOME_PROGRAMS.filter(h => h.energy < 3).map(h => {
     const has = share(h), same = Object.keys(has).filter(g => want[g]);
-    return { p: h, same, score: same.reduce((a, g) => a + Math.min(has[g], want[g]), 0) - (today.includes(h.id) ? 1 : 0) };
+    return { p: h, same, score: same.reduce((a, g) => a + Math.min(has[g], want[g]), 0) - done.filter(id => id === h.id).length / 2 };
   }).sort((a, b) => b.score - a.score || homeMinutes(a.p) - homeMinutes(b.p))[0];
   return { p: best.p, why: best.same.length ? `Still works your ${listText(best.same)}` : 'Better than nothing' };
 }

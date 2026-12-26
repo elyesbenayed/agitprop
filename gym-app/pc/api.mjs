@@ -35,7 +35,7 @@ export function createApi(rules, log) {
       last: last ? { id: last.id, name: last.name, type: last.type, day: isoDay(last.start), minutes: rules.minutesOf(last), daysAgo: daysAgo(last.start) } : null,
       next: { id: next.p.id, name: next.p.name, type: 'gym', minutes: minutesOf(next.p), why: next.why },
       lazy: { id: lazy.p.id, name: lazy.p.name, type: 'home', minutes: minutesOf(lazy.p), why: lazy.why },
-      planned: rules.plans().filter(r => !r.day || r.day >= isoDay(now)).map(plan),
+      planned: rules.plans().map(plan),   // also what was missed in the last three days, as on the Today card
       muscles: rules.muscles(), records: [...best.values()],
       recent: newest().slice(0, 7).map(w => ({ id: w.id, name: w.name, type: w.type, day: isoDay(w.start), minutes: rules.minutesOf(w), sets: w.items.reduce((a, i) => a + i.sets.length, 0), note: w.note || '' })),
     };

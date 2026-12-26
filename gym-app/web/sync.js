@@ -87,6 +87,6 @@ async function loadPairing(reset) {
 
 if (pcPage) {
   setInterval(() => { if (!document.hidden) syncNow(); }, 30000); window.addEventListener('focus', syncNow);
-  // Two pages of the app on one PC share the browser's copy: take over what the other one stored, or the next save here would drop it.
-  window.addEventListener('storage', e => { if (e.key !== 'gym' || !e.newValue || loadProblem || player || topView()?.v === 'workout') return; loadDb(); stale = true; refresh(); });
+  // Two pages of the app on one PC share the browser's copy: put the other one's copy and this one together, or the next save here would drop what it holds.
+  window.addEventListener('storage', e => { if (e.key !== 'gym' || !e.newValue || loadProblem || player || topView()?.v === 'workout') return; const mine = db; loadDb(); if (merge(db, { ...mine, prefs: prefsOf(mine) }).changed.length) { dirty = true; saveSoon(); } stale = true; refresh(); });
 }

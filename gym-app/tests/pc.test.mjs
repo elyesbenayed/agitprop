@@ -111,7 +111,9 @@ test('planned sessions', async () => {
   const r2 = (await s.post('/api/sync', syncBody({ have: { own: 9, p2: ahead } }))).data; assert(r2.gone.p2 > ahead); assert.deepEqual(r2.routines.map(x => x.id), [plan.id]);
   // once done, it is no longer planned and cannot be replaced
   assert.equal((await s.post('/api/session', { type: 'gym', program: plan.id, minutes: 30, items: [bench([60, 8])] })).data.session.name, 'Later');
-  assert.deepEqual((await s.get('/api/summary')).planned, []); refused(await s.post('/api/plan', { ...good, id: plan.id }), 409, 'already-done'); await s.stop();
+  assert.deepEqual((await s.get('/api/summary')).planned, []); refused(await s.post('/api/plan', { ...good, id: plan.id }), 409, 'already-done');
+  // a missed one is still named for three days
+  await s.post('/api/sync', syncBody({ routines: [2, 4].map(n => ({ ...theirs, id: 'missed' + n, day: day(-n) })) })); assert.deepEqual((await s.get('/api/summary')).planned.map(p => [p.id, p.today]), [['missed2', false]]); await s.stop();
 });
 
 test('logging a session afterwards', async () => {
