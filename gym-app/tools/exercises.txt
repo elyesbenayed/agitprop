@@ -63,8 +63,8 @@ wide-grip-push-ups|home|chest|r
 diamond-push-ups|home|arms|r
 pike-push-ups|home|shoulders|r
 bench-dips|home|arms|r
-superman|home|back|r
-bird-dog|home|back|r
+superman|home|core|r
+bird-dog|home|core|r
 bodyweight-squat|home|legs|r
 squat-pulse|home|legs|r
 jump-squat|home|legs|r

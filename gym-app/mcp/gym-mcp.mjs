@@ -34,11 +34,13 @@ const tools = [
       const s = await get('/api/summary'), w = s.week, stale = s.syncedAt && Math.floor((Date.now() - s.syncedAt) / 864e5);
       return lines(
         `This week (since Monday ${w.from}): ${w.done} of ${plural(s.goal, 'session')} done (${w.gym} gym, ${w.home} home). ${w.met ? 'The weekly goal is met.' : `${w.left} to go.`} Weeks in a row with the goal met: ${s.streak}.`,
+        s.profile && `The owner's plan: ${s.profile.goal.toLowerCase()}, ${plural(s.profile.daysPerWeek, 'gym day')} a week, lifting experience ${s.profile.experience.toLowerCase()}.${s.profile.hurts.length ? ` Hurts: ${s.profile.hurts.join(', ').toLowerCase()}. Avoid exercises that load it.` : ''}`,
         s.last ? `Last session: ${s.last.name} (${s.last.type}), ${s.last.day}, ${daysAgo(s.last.daysAgo)}, ${s.last.minutes} min.` : 'No session has been logged yet.',
         `Suggested next gym session: ${s.next.name} [${s.next.id}], about ${s.next.minutes} min. ${s.next.why}.`,
         `If staying home: ${s.lazy.name} [${s.lazy.id}], ${s.lazy.minutes} min. ${s.lazy.why}.`,
         s.planned.length ? ['Planned and not done yet:', s.planned.map(planLine)].flat() : 'No session is planned.',
         `Sets in the last 7 days: ${s.muscles.map(m => `${m.group} ${m.sets} (${m.daysSince == null ? 'nothing logged' : 'last ' + daysAgo(m.daysSince)})`).join(', ')}.`,
+        s.profile && `Hard sets per muscle in the last 7 days, helpers counted half, against the plan: ${s.hardSets.map(m => `${m.part.toLowerCase()} ${m.sets} of ${Math.round(m.plan)}`).join(', ')}.`,
         s.records.length ? ['Records in the last 14 days:', s.records.map(r => `- ${r.name} [${r.exercise}]: ${r.text}, was ${r.was}, on ${r.day}`)].flat() : '',
         s.recent.length ? ['Latest sessions:', s.recent.map(r => `- ${r.day}: ${r.name} (${r.type}), ${r.minutes} min, ${plural(r.sets, 'set')}${r.note ? `. Note: ${r.note}` : ''}`)].flat() : '',
         s.syncedAt == null ? 'No phone has synced with this PC yet, so sessions logged on a phone are missing here.' : stale >= 1 ? `The phone last synced ${daysAgo(stale)}; anything logged on it since then is missing here.` : '');
@@ -64,7 +66,7 @@ const tools = [
         e.unit === 'kg each' && 'Weights are per hand.', e.unit === 'kg help' && 'Weights are the help the machine gives: less is better.',
         e.best ? `Best so far: ${e.best}.` : 'No result has been logged yet.',
         e.sessions.map(s => `- ${s.day}: ${s.sets.join(', ')}`),
-        e.advice && `Suggested weight next time: ${e.advice.kg} kg. ${e.advice.why}.`,
+        e.advice && `${e.advice.kg == null ? 'Next time' : `Suggested weight next time: ${e.advice.kg} kg`}. ${e.advice.why}.`,
         'How to do it:', e.steps.map((s, i) => `${i + 1}. ${s}`), e.tips.length && `Tips: ${e.tips.join(' ')}`);
     },
   },

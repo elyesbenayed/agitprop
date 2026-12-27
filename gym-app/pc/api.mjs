@@ -9,7 +9,7 @@ const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/
 const pairs = s => new Set([...plain(s).replace(/ /g, '')].map((c, i, a) => c + (a[i + 1] || '')));
 
 export function createApi(rules, log) {
-  const { ex, EX, EXERCISES, GYM_PROGRAMS, HOME_PROGRAMS, isoDay, DAY } = rules;
+  const { ex, EX, EXERCISES, gymPrograms, homePrograms, isoDay, DAY } = rules;
   const known = id => typeof id === 'string' && !!EX[id];
   const minutesOf = p => (p.rounds ? rules.homeMinutes(p) : rules.gymMinutes(p));
   const timeText = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -24,6 +24,12 @@ export function createApi(rules, log) {
   const programItem = i => ({ ex: i.ex, name: ex(i.ex).name, ...(i.work ? { work: i.work, rest: i.rest } : { sets: i.sets, ...(i.reps ? { reps: i.reps, repsHi: i.repsHi || i.reps } : {}), ...(i.secs ? { secs: i.secs } : {}), rest: i.rest }) });
   const plan = r => ({ id: r.id, name: r.name, day: r.day || null, exercises: r.items.length, minutes: rules.gymMinutes(r), today: r.day === isoDay(Date.now()) });
 
+  /** What the owner answered about themselves, in words, or null. */
+  function profile() {
+    const me = rules.db.settings.me; if (!me) return null;
+    return { goal: rules.AIMS[me.aim], experience: rules.LEVELS[me.level], daysPerWeek: me.days, hurts: me.pain.map(p => rules.PAINS[p]) };
+  }
+
   function summary() {
     const db = rules.db, now = Date.now(), from = rules.weekStart(now), week = db.workouts.filter(w => rules.weekStart(w.start) === from), goal = db.settings.goal;
     const last = db.workouts[db.workouts.length - 1], next = rules.nextUp(), lazy = rules.lazyFor(next.p), best = new Map();
@@ -36,7 +42,7 @@ export function createApi(rules, log) {
       next: { id: next.p.id, name: next.p.name, type: 'gym', minutes: minutesOf(next.p), why: next.why },
       lazy: { id: lazy.p.id, name: lazy.p.name, type: 'home', minutes: minutesOf(lazy.p), why: lazy.why },
       planned: rules.plans().map(plan),   // also what was missed in the last three days, as on the Today card
-      muscles: rules.muscles(), records: [...best.values()],
+      profile: profile(), muscles: rules.muscles(), hardSets: rules.volume(), records: [...best.values()],
       recent: newest().slice(0, 7).map(w => ({ id: w.id, name: w.name, type: w.type, day: isoDay(w.start), minutes: rules.minutesOf(w), sets: w.items.reduce((a, i) => a + i.sets.length, 0), note: w.note || '' })),
     };
   }
@@ -68,7 +74,7 @@ export function createApi(rules, log) {
     const id = q.get('id'); if (!known(id)) refuse(404, 'unknown-exercise', unknown(id || ''));
     const e = EX[id], done = rules.progress(id), all = done.map(p => p.best).filter(b => b != null);
     // the rep range of last time, or else the one of a programme that has this exercise
-    const range = newest().flatMap(w => w.items).find(i => i.ex === id && i.lo) || [...rules.db.routines, ...GYM_PROGRAMS].flatMap(p => p.items).find(i => i.ex === id && i.reps);
+    const range = newest().flatMap(w => w.items).find(i => i.ex === id && i.lo) || [...rules.db.routines, ...gymPrograms()].flatMap(p => p.items).find(i => i.ex === id && i.reps);
     return { ...about(e), also: e.also, unit: e.track === 'w' ? rules.kgLabel(e) : e.track === 't' ? 'time' : 'reps', about: e.about, steps: e.steps, tips: e.tips,
       best: all.length ? rules.metricText(e, rules.isAssist(e) ? Math.min(...all) : Math.max(...all)) : null,
       sessions: done.reverse().slice(0, 30).map(p => ({ day: isoDay(p.when), sets: p.sets.map(s => rules.setText(e, s)), best: p.best == null ? null : rules.metricText(e, p.best) })),
@@ -77,7 +83,7 @@ export function createApi(rules, log) {
 
   function programs() {
     const own = rules.db.routines.filter(r => !rules.isPlan(r));
-    return { programs: [...own, ...GYM_PROGRAMS, ...HOME_PROGRAMS].map(p => ({ id: p.id, name: p.name, type: p.rounds ? 'home' : 'gym', minutes: minutesOf(p), blurb: p.blurb || '', mine: own.includes(p), ...(p.rounds ? { rounds: p.rounds } : {}), items: p.items.map(programItem) })) };
+    return { programs: [...own, ...gymPrograms(), ...homePrograms()].map(p => ({ id: p.id, name: p.name, type: p.rounds ? 'home' : 'gym', minutes: minutesOf(p), blurb: p.blurb || '', mine: own.includes(p), ...(p.rounds ? { rounds: p.rounds } : {}), items: p.items.map(programItem) })) };
   }
 
   // ---------- checking what is sent ----------
@@ -146,7 +152,7 @@ export function createApi(rules, log) {
     if (!['gym', 'home'].includes(b.type)) bad('bad-type', 'type must be gym or home.');
     if (!whole(b.minutes, 1, 600)) bad('bad-minutes', 'minutes must be a whole number from 1 to 600.');
     const note = text(b.note, 500, 'note'), start = startOf(b.start, b.minutes);
-    const p = b.program ? [...rules.db.routines, ...GYM_PROGRAMS, ...HOME_PROGRAMS].find(x => x.id === b.program) : null;
+    const p = b.program ? [...rules.db.routines, ...gymPrograms(), ...homePrograms()].find(x => x.id === b.program) : null;
     if (b.program && !p) bad('unknown-program', 'There is no program with that id.');
     if (p && (p.rounds ? 'home' : 'gym') !== b.type) bad('bad-type', `"${p.name}" is a ${p.rounds ? 'home' : 'gym'} session.`);
     let items;

@@ -5,6 +5,9 @@ once linked, on your own PC. It is separate from the Agitprop application in thi
 
 - `web/` – the app (plain HTML, CSS and JavaScript), used by the phone and by the PC page. Open `web/index.html` in a browser to try it.
 - `web/programs.js` – the ready-made gym and home sessions. Edit this to change them.
+- `web/plan.js` – the personal plan: exercises, sets and reps from the answers (goal, experience, days, how the squat looks,
+  push-ups, pain), and `SCIENCE`, the studies shown in the app with how sure each point is. Rules without good studies are
+  marked as coaching habit. `web/coach.js` picks the next session and the next weight.
 - `server.mjs`, `pc/` – the PC side: keeps the same log, serves the app, syncs with the phone. Node 22, nothing to install.
 - `mcp/gym-mcp.mjs` – lets an AI assistant read the log and prepare sessions, through the server.
 - `tools/exercises.txt` – which exercises are included; `tools/build_data.py` regenerates `web/data.js` and `web/img`.
@@ -14,7 +17,8 @@ once linked, on your own PC. It is separate from the Agitprop application in thi
 ## On the PC
 
 1. `node server.mjs`, then open http://127.0.0.1:4192. The log is `data/log.json`; `data/trash.jsonl` keeps what was replaced or deleted.
-   Restart the server after changing anything in `web/`.
+   Restart the server after changing anything in `web/`. Update the PC and the phone together: an older one does not know
+   the plan's answers and drops them from its copy. Keep the `data` folder when you replace the files.
 2. To let the phone reach it: Tailscale on both, signed in with the same account, then once on the PC
    `tailscale serve --bg --https=6443 http://127.0.0.1:4192`.
 3. In the PC page's settings, scan the QR code with the phone's camera, or paste the code in the app's settings.

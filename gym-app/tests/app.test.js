@@ -11,7 +11,7 @@ const url = 'file://' + web + '/index.html';
 /** A PC to sync with, small enough to read here, but with the app's own merge(). */
 function fakePc() {
   const page = vm.createContext({ console, setTimeout, clearTimeout }); page.window = page;
-  for (const f of ['data', 'programs', 'store']) vm.runInContext(fs.readFileSync(`${web}/${f}.js`, 'utf8'), page);
+  for (const f of ['data', 'programs', 'store', 'plan']) vm.runInContext(fs.readFileSync(`${web}/${f}.js`, 'utf8'), page);
   const { emptyDb, merge } = vm.runInContext('({ emptyDb, merge })', page), pc = { log: emptyDb(), down: 0, asked: [] };
   const known = () => ({ ...pc.log.gone, ...Object.fromEntries([...pc.log.workouts, ...pc.log.routines].map(x => [x.id, x.m])) });
   pc.answer = text => {
@@ -125,7 +125,7 @@ function fakePc() {
   const fresh = async (state = {}) => { await page.evaluate(t => localStorage.setItem('f', t), JSON.stringify({ workouts: [], ...state })); await page.reload(); };
   const startPush = async () => { await act('program', 'gym-push'); await act('startGym'); };
   const box = (i, j, k = 'kg') => page.locator(`input[data-i="${i}"][data-j="${j}"][data-k="${k}"]`);
-  const day = n => new Date(2026, 11, 1 + n, 18).getTime();
+  const day = n => new Date(2026, 11, 8 + n, 18).getTime();
   const past = (id, sets, n = 1) => ({ id: 'w' + n, type: 'gym', name: 'x', start: day(n), end: day(n) + 36e5, items: [].concat(sets).length && Array.isArray(sets[0]) ? sets.map(q => ({ ex: id, sets: q })) : [{ ex: id, sets }] });
   const set = (kg, reps, secs = null) => ({ kg, reps, secs, done: true });
 
@@ -186,17 +186,41 @@ function fakePc() {
   await page.evaluate(() => A.delRoutine('r')); await act('confirmYes'); await page.evaluate(() => A.deleteSession('w1')); await act('confirmYes');
   d = await db(); assert.deepEqual(Object.keys(d.gone).sort(), ['r', 'w1']);
 
+  // the plan: questions, what follows from them, a swap that stays, home sessions that adapt
+  await fresh(); await act('open', 'setup'); assert(await page.locator('[data-a="savePlan"]').isDisabled(), 'needs a goal and experience');
+  for (const x of ['aim:muscle', 'level:mid', 'days:4', 'squat:heels']) await act('answer', x);
+  assert.match(await text(), /with your heels raised/); await act('answer', 'raised:false'); await act('answer', 'push:0'); await act('sore', 'back'); await shot('setup'); await act('savePlan');
+  d = await db(); assert.deepEqual([d.settings.me.aim, d.settings.me.days, d.settings.me.pain, d.settings.goal, d.settings.m > 0], ['muscle', 4, ['back'], 4, true]);
+  assert.match(await text(), /Leg Press instead of Barbell Back Squat: easier to do well/); await jump(4); await shot('plan'); await act('open', 'science'); await act('link'); assert((await page.evaluate(() => calls)).some(c => c[0] === 'openUrl' && /^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/\d+\/$/.test(c[1]))); await shot('science');
+  await act('back'); await act('back'); await page.reload(); assert.match(await page.locator('.next').innerText(), /Upper body A[\s\S]*Session 1 of 4 in your plan[\s\S]*No time\? 3 exercises, \d+ min/); await shot('train-plan');
+  await act('startShort'); d = await db(); assert.deepEqual([d.active.prog, d.active.items.map(i => i.sets.length)], ['my-upper-body-a', [2, 2, 2]]); assert.match(await text(), /Stop when you could do 1 to 3 more/);
+  await box(0, 0).fill('60'); await box(0, 0).blur(); await act('tick', '0,0'); await act('restSkip'); await act('itemMenu', 0); await act('swapTo', '0,db-bench-press'); assert.match(await page.locator('.panel').innerText(), /Always Dumbbell Bench Press/); await act('alwaysSwap');
+  d = await db(); assert.deepEqual(d.active.items.slice(0, 2).map(i => [i.ex, i.sets.length, i.lo, i.hi, i.rest]), [['bench-press', 1, 6, 10, 120], ['db-bench-press', 1, 6, 10, 120]]); assert.deepEqual(d.settings.me.swap, { 'bench-press': 'db-bench-press' });
+  await act('finish'); await act('confirmYes'); await jump(1); await act('home'); assert.match(await page.locator('.next').innerText(), /Lower body A/); await act('open', 'plan'); await act('unswap', 'bench-press'); assert.deepEqual((await db()).settings.me.swap, {});
+  await page.evaluate(() => { stack = []; tab = 'history'; render(0); }); assert.match(await page.locator('.groups').innerText(), /Chest\s+1 of 11/); await shot('muscles-plan');
+  await page.evaluate(() => { stack = []; tab = 'train'; db.mode = 'home'; go('program', { id: 'home-pushups' }); }); assert.match(await text(), /Wall Push-Up[\s\S]*Dead Bug/, 'fits no push-ups and a sore back'); await act('startHome'); await jump(35); await act('quitHome'); await act('quitSave');
+  await page.locator('[data-a="felt"]').nth(1).click(); d = await db(); assert.equal(d.workouts[1].felt, 'right'); await shot('felt'); await act('home'); await act('mode', 'gym');
+  await page.evaluate(() => { db.settings.me.pain = ['knee', 'shoulder']; stack = []; saveNow(); render(0); A.startHome('home-cardio'); });   // Android closed the app half-way: the same exercises come back
+  const steps = () => page.evaluate(() => player.steps.map(s => s.ex)), before = await steps(); assert(!before.includes('jumping-jacks')); await act('stepNext'); await act('stepNext'); await page.reload(); await act('resumeGuided'); assert.deepEqual(await steps(), before); await act('quitHome'); await act('quitDrop'); await act('mode', 'gym');
+  await page.evaluate(() => { db.settings.me = cleanMe({ aim: 'muscle', level: 'mid', days: 3, pain: ['shoulder'] }); A.startGym('my-full-body-a'); }); const press = (await db()).active.items.findIndex(i => i.ex === 'db-bench-press'); await act('itemMenu', press);
+  assert.deepEqual(await page.locator('.panel [data-a="swapTo"]').allInnerTexts(), ['Machine Chest Press'], 'nothing that hurts is offered'); await act('swap', press); await act('toggle', 'bench-press'); assert.equal(await page.locator('.panel').count(), 0, 'by hand it is for today only');
+  await page.evaluate(() => { stack = []; db.active = null; db.workouts = []; db.settings.me = cleanMe({ aim: 'muscle', level: 'mid', days: 3 }); });   // two swaps that touch the same exercise in different sessions
+  for (const [prog, from, to] of [['my-full-body-a', 'bench-press', 'db-bench-press'], ['my-full-body-c', 'db-bench-press', 'chest-press-machine']]) { await page.evaluate(p => A.startGym(p), prog); const i = (await db()).active.items.findIndex(q => q.ex === from); await act('itemMenu', i); await act('swapTo', `${i},${to}`); await act('alwaysSwap'); await page.evaluate(() => { db.active = null; stack = []; render(0); }); }
+  assert.deepEqual(await page.evaluate(() => myPlan().filter((p, i) => i !== 1).map(p => p.items[1].ex)), ['db-bench-press', 'chest-press-machine']);
+  await act('open', 'setup'); await act('answer', 'days:2'); await page.evaluate(() => onNativeBack()); assert.match(await page.locator('.panel').innerText(), /Leave without saving/); await act('closeSheet'); await act('savePlan'); assert.equal((await db()).settings.goal, 2, 'the weekly goal follows the days'); await act('back');
+  await act('open', 'setup'); await act('dropPlan'); await act('confirmYes'); d = await db(); assert.equal(d.settings.me, null); assert.match(await text(), /Get a plan made for you/);
+
   // today card, the lazy way out, next weight, note, muscles, weeks in a row
   const now = await page.evaluate(() => Date.now()), at0 = (id, days, prog, ex, sets) => ({ id, type: 'gym', name: prog, prog, start: now - days * 864e5, end: now - days * 864e5 + 36e5, items: [{ ex, lo: 6, hi: 8, sets }] });
-  const eights = kg => [set(kg, 8), set(kg, 8), set(kg, 8)];
-  await fresh({ workouts: [at0('a', 9, 'gym-legs', 'squat', eights(80)), at0('b', 3, 'gym-pull', 'barbell-row', eights(50)), at0('c', 1, 'gym-push', 'bench-press', eights(60))], settings: { goal: 1 } });
+  const full = kg => [set(kg, 10), set(kg, 10), set(kg, 10)];
+  await fresh({ workouts: [at0('a', 9, 'gym-legs', 'squat', full(80)), at0('b', 3, 'gym-pull', 'barbell-row', full(50)), at0('c', 1, 'gym-push', 'bench-press', full(60))], settings: { goal: 1 } });
   assert.match(await page.locator('.next').innerText(), /Suggested for today\s+Legs[\s\S]*Legs last trained 9 days ago[\s\S]*Too lazy to go\?\s+Legs and glutes, \d+ min at home/); await shot('today');
   await page.locator('.next [data-a="startHome"]').click(); assert.equal((await db()).guided.prog, 'home-legs'); await act('quitHome'); await act('quitDrop');
   await act('mode', 'home'); assert.match(await page.locator('.next').innerText(), /Legs and glutes/); await shot('today-home'); await act('mode', 'gym');
   await startPush(); assert.deepEqual((await db()).active.items[at].sets.map(s => s.kg), [60, 60, 60, 60]);
   await act('tick', `${at},0`); await act('restSkip'); await page.locator('.card').nth(at).scrollIntoViewIfNeeded(); assert.match(await page.locator('.tip').innerText(), /You got every rep last time\.\s+Use 62\.5 kg/); await shot('next-weight'); await act('useTip', at);
-  assert.deepEqual((await db()).active.items[at].sets.map(s => [s.kg, s.reps]), [[60, 8], [62.5, 6], [62.5, 6], [62.5, 6]], 'only the sets still to do, and a heavier weight starts at the bottom of the range');
-  await box(at, 1).fill('60'); await box(at, 1).blur(); await box(at, 1, 'reps').fill('8'); await box(at, 1, 'reps').blur(); await box(at, 1).fill('65'); await box(at, 1).blur(); assert.deepEqual((await db()).active.items[at].sets.map(s => [s.kg, s.reps]), [[60, 8], [65, 6], [65, 6], [65, 6]], 'also when typed'); assert.equal(await box(at, 1, 'reps').inputValue(), '6');
+  assert.deepEqual((await db()).active.items[at].sets.map(s => [s.kg, s.reps]), [[60, 10], [62.5, 6], [62.5, 6], [62.5, 6]], 'only the sets still to do, and a heavier weight starts at the bottom of the range');
+  await box(at, 1).fill('60'); await box(at, 1).blur(); await box(at, 1, 'reps').fill('8'); await box(at, 1, 'reps').blur(); await box(at, 1).fill('65'); await box(at, 1).blur(); assert.deepEqual((await db()).active.items[at].sets.map(s => [s.kg, s.reps]), [[60, 10], [65, 6], [65, 6], [65, 6]], 'also when typed'); assert.equal(await box(at, 1, 'reps').inputValue(), '6');
   await box(at, 1).fill('62.5'); await box(at, 1).blur();
   await act('note', ''); await page.fill('#note', 'Slept badly, <b>left shoulder</b> stiff'); await shot('note'); await page.locator('.shade').click({ position: { x: 5, y: 5 } }); await act('saveNote');
   assert.match(await text(), /left shoulder/); await act('finish'); await act('confirmYes'); await jump(1); await act('home'); assert.match(await page.locator('.next').innerText(), /Done for today\. Next time/);

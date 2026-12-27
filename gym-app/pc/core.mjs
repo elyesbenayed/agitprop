@@ -10,12 +10,12 @@ export const WEB = path.join(APP, 'web');
 export function loadRules() {
   const page = vm.createContext({ console, setTimeout, clearTimeout, localStorage: { getItem: () => '' } });
   page.window = page;
-  for (const f of ['data.js', 'programs.js', 'store.js', 'coach.js']) vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), page, { filename: f });
+  for (const f of ['data.js', 'programs.js', 'store.js', 'plan.js', 'coach.js']) vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), page, { filename: f });
   return vm.runInContext(`({
     get db() { return db; }, set db(d) { db = d; },
     EXERCISES, EX, GYM_PROGRAMS, HOME_PROGRAMS, DAY,
     ex, isAssist, uid, clone, stamp, sanitize, merge, drop, prefsOf, midnight, weekStart, minutesOf, setText, metricText, kgLabel, progress, records,
-    gymMinutes, homeMinutes, isoDay, daysSince, muscles, streak, isPlan, plans, nextUp, lazyFor, advice,
+    gymMinutes, homeMinutes, isoDay, daysSince, muscles, streak, isPlan, plans, nextUp, lazyFor, advice, myPlan, gymPrograms, homePrograms, volume, AIMS, LEVELS, PAINS,
   })`, page);
 }
 

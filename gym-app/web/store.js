@@ -18,6 +18,8 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const clone = o => JSON.parse(JSON.stringify(o));
 /** Mark something as changed just now. Every stored workout and routine needs this when it changes: the newest copy wins a sync. */
 const stamp = o => { o.m = Math.max(Date.now(), (o.m || 0) + 1); dirty = true; return o; };
+/** The plan has its own time, so a new weekly goal on one device cannot undo a new plan made on the other. */
+const stampPlan = () => { db.settings.meAt = stamp(db.settings).m; };
 const badId = id => !id || id.length > 100 || ['__proto__', 'constructor', 'prototype'].includes(id);
 const isDay = d => { const [y, m, n] = /^\d{4}-\d\d-\d\d$/.test(d) ? d.split('-').map(Number) : [], t = new Date(y, m - 1, n); return t.getMonth() === m - 1 && t.getDate() === n; };
 
@@ -32,7 +34,7 @@ function sanitize(o) {
     sets: (Array.isArray(i.sets) ? i.sets : []).filter(Boolean).map(s => ({ kg: num(s.kg), reps: num(s.reps), secs: num(s.secs), done: !!s.done })),
   }));
   const workout = w => ({ id: id(w.id), type: w.type === 'home' ? 'home' : 'gym', name: String(w.name || 'Workout'),
-    prog: w.prog ? String(w.prog) : '', start: num(w.start), end: num(w.end), items: items(w.items), m: num(w.m) || num(w.end) || num(w.start) || 0, ...(text(w.note, 500) ? { note: text(w.note, 500) } : {}), ...(num(w.last) ? { last: w.last } : {}), ...(w.editing ? { editing: String(w.editing) } : {}) });
+    prog: w.prog ? String(w.prog) : '', start: num(w.start), end: num(w.end), items: items(w.items), m: num(w.m) || num(w.end) || num(w.start) || 0, ...(text(w.note, 500) ? { note: text(w.note, 500) } : {}), ...(['easy', 'right', 'hard'].includes(w.felt) ? { felt: w.felt } : {}), ...(num(w.last) ? { last: w.last } : {}), ...(w.editing ? { editing: String(w.editing) } : {}) });
   const d = emptyDb();
   d.workouts = o.workouts.filter(w => w && num(w.start)).map(workout).sort((a, b) => a.start - b.start);
   d.routines = (Array.isArray(o.routines) ? o.routines : []).filter(r => r && Array.isArray(r.items)).map(r => ({
@@ -45,8 +47,8 @@ function sanitize(o) {
   if (o.guided && typeof o.guided.prog === 'string') d.guided = { prog: o.guided.prog, rounds: num(o.guided.rounds) || 1, idx: num(o.guided.idx) || 0, start: num(o.guided.start) || Date.now(), done: o.guided.done && typeof o.guided.done === 'object' ? o.guided.done : {} };
   if (d.active && o.rest && num(o.rest.end) && num(o.rest.total)) d.rest = { end: o.rest.end, total: o.rest.total, note: String(o.rest.note || '') };
   d.mode = o.mode === 'home' ? 'home' : 'gym';
-  const s = o.settings || {};
-  d.settings = { bar: num(s.bar) ?? 20, goal: Math.min(7, Math.max(1, num(s.goal) || 3)), sound: s.sound !== false, awake: s.awake !== false, ...(num(s.m) ? { m: s.m } : {}) };
+  const s = o.settings && typeof o.settings === 'object' ? o.settings : {};
+  d.settings = { bar: num(s.bar) ?? 20, goal: Math.min(7, Math.max(1, num(s.goal) || 3)), sound: s.sound !== false, awake: s.awake !== false, ...('me' in s ? { me: cleanMe(s.me), meAt: num(s.meAt) || num(s.m) || 1 } : {}), ...(num(s.m) ? { m: s.m } : {}) };
   if (!d.settings.m && (d.settings.goal !== DEFAULTS.goal || d.settings.bar !== DEFAULTS.bar)) d.settings.m = 1;   // chosen in 1.0, which kept no times: it must still beat a default
   d.device = text(o.device, 40);
   const pc = o.pc;
@@ -70,8 +72,8 @@ function drop(list, id) {
   const was = db[list].find(x => x.id === id); if (!was) return;
   db[list] = db[list].filter(x => x.id !== id); db.gone[id] = stamp({ m: was.m }).m;
 }
-/** The two settings that belong to the person, not to the device. */
-const prefsOf = d => ({ goal: d.settings.goal, bar: d.settings.bar, m: d.settings.m || 0 });
+/** The settings that belong to the person, not to the device. `me` is left out when it was never answered, and null once the plan was dropped. */
+const prefsOf = d => ({ goal: d.settings.goal, bar: d.settings.bar, ...(d.settings.me === undefined ? {} : { me: d.settings.me, meAt: d.settings.meAt }), m: d.settings.m || 0 });
 
 /**
  * Bring newer items from another copy of the log into this one. The newest change wins for each id; at equal
@@ -91,9 +93,10 @@ function merge(d, other) {
     remove(id); d.gone[id] = m; changed.push(id);
   }
   d.workouts.sort((a, b) => a.start - b.start);
-  const p = other.prefs, newer = !!p && typeof p.m === 'number' && p.m > (d.settings.m || 0);
-  if (newer) Object.assign(d.settings, prefsOf(sanitize({ workouts: [], settings: p })));
-  return { changed, prefs: newer };
+  const mine = d.settings, p = prefsOf(sanitize({ workouts: [], settings: other.prefs || {} })), newer = p.m > (mine.m || 0), plan = (p.meAt || 0) > (mine.meAt || 0);
+  if (newer) Object.assign(mine, { goal: p.goal, bar: p.bar, m: p.m });
+  if (plan) Object.assign(mine, { me: p.me, meAt: p.meAt, m: newer ? p.m : (mine.m || 0) + 1 });   // a new time, so the other devices hear of it
+  return { changed, prefs: newer || plan };
 }
 
 function loadDb() {
@@ -199,14 +202,14 @@ function records(w) {
 }
 
 function itemFromPlan(p, nth = 0) {
-  const e = ex(p.ex), last = lastSets(p.ex, null, nth);
+  const e = ex(p.ex), last = lastSets(p.ex, null, nth), back = last && e.track === 'w' ? afterBreak(p.ex, last.when) : null;
   const n = Math.max(1, Math.min(20, p.sets || 3));
   const sets = Array.from({ length: n }, (_, i) => {
     const was = last && (last.sets[i] || last.sets[last.sets.length - 1]);
-    if (e.track === 't') return { kg: null, reps: null, secs: p.secs || (was ? was.secs : inMinutes(e) ? 600 : 30), done: false };
-    // The reps of last time, as the box is often ticked as it stands. With a weight, no more than the plan asks for: beyond that the weight goes up.
-    const reps = !was ? p.reps || 10 : e.track === 'w' && p.reps ? Math.min(was.reps, p.repsHi || p.reps) : was.reps;
-    return { kg: e.track === 'w' && was ? was.kg : null, reps, secs: null, done: false };
+    if (e.track === 't') return { kg: null, reps: null, secs: inMinutes(e) ? p.secs || (was ? was.secs : 600) : Math.max(p.secs || 0, was ? was.secs : 0) || 30, done: false };
+    // The reps of last time, as the box is often ticked as it stands. With a weight, no more than are needed before the weight goes up.
+    const reps = !was ? p.reps || 10 : e.track === 'w' && p.reps ? Math.min(was.reps, repsBeforeStep(e, was.kg, p.repsHi || p.reps)) : was.reps;
+    return { kg: e.track === 'w' && was ? (back ? lighter(e, was.kg, back) : was.kg) : null, reps, secs: null, done: false };
   });
   const target = e.track === 't' || !p.reps ? '' : p.repsHi && p.repsHi !== p.reps ? `${p.reps}–${p.repsHi} reps` : `${p.reps} reps`;
   return { ex: p.ex, rest: p.rest ?? 90, target, ...(target ? { lo: p.reps, hi: p.repsHi || p.reps } : {}), sets };
