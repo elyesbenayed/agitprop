@@ -1,7 +1,7 @@
 // What the server answers: reading the log, planning, logging a session afterwards, and the sync with the phone.
 import { refuse } from './core.mjs';
 
-export const VERSION = '1.1';
+export const VERSION = '1.2';
 const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 const oneLine = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
 /** For searching: "Push-Ups" and "pushup" both contain "push up" without its space. */
@@ -110,6 +110,8 @@ export function createApi(rules, log) {
     if (day && day < isoDay(Date.now())) bad('bad-day', `day must be today (${isoDay(Date.now())}) or later.`);
     return { name, blurb, items, day };
   }
+  /** Says yes or no without writing anything, with the names of the exercises so that the owner can be asked in words. */
+  const checkOnly = b => ({ ok: true, names: Object.fromEntries(checkPlan(b).items.map(i => [i.ex, ex(i.ex).name])) });
   function savePlan(b) {
     const { name, blurb, items, day } = checkPlan(b);
     return log.change('assistant', db => {
@@ -171,5 +173,5 @@ export function createApi(rules, log) {
       prefs: rules.prefsOf(db), want: [...have].filter(([id, m]) => m > (mine.get(id) ?? -1)).map(([id]) => id), at: Date.now() };
   }
 
-  return { summary, history, exercises, exercise, programs, checkPlan, savePlan, cancelPlan, logSession, sync };
+  return { summary, history, exercises, exercise, programs, checkOnly, savePlan, cancelPlan, logSession, sync };
 }

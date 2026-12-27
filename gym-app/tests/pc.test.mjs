@@ -100,7 +100,7 @@ test('planned sessions', async () => {
   await wrong('bad-blurb', { blurb: 'x'.repeat(201) });
 
   // checking first writes nothing and refuses the same things
-  const was = s.text('log.json'); assert.deepEqual((await s.post('/api/plan/check', good)).data, { ok: true });
+  const was = s.text('log.json'); assert.deepEqual((await s.post('/api/plan/check', good)).data, { ok: true, names: { 'bench-press': 'Barbell Bench Press', plank: 'Plank' } });
   refused(await s.post('/api/plan/check', { ...good, items: [{ ex: 'plank', reps: 5 }] }), 400, 'bad-item'); refused(await s.post('/api/plan/check', { ...good, day: '2027-02-31' }), 400, 'bad-day'); assert.equal(s.text('log.json'), was);
 
   // the owner's own routine is out of reach; a phone whose clock runs ahead does not make a plan impossible to cancel

@@ -204,7 +204,9 @@ function itemFromPlan(p, nth = 0) {
   const sets = Array.from({ length: n }, (_, i) => {
     const was = last && (last.sets[i] || last.sets[last.sets.length - 1]);
     if (e.track === 't') return { kg: null, reps: null, secs: p.secs || (was ? was.secs : inMinutes(e) ? 600 : 30), done: false };
-    return { kg: e.track === 'w' && was ? was.kg : null, reps: p.reps || (was ? was.reps : 10), secs: null, done: false };
+    // The reps of last time, as the box is often ticked as it stands. With a weight, no more than the plan asks for: beyond that the weight goes up.
+    const reps = !was ? p.reps || 10 : e.track === 'w' && p.reps ? Math.min(was.reps, p.repsHi || p.reps) : was.reps;
+    return { kg: e.track === 'w' && was ? was.kg : null, reps, secs: null, done: false };
   });
   const target = e.track === 't' || !p.reps ? '' : p.repsHi && p.repsHi !== p.reps ? `${p.reps}–${p.repsHi} reps` : `${p.reps} reps`;
   return { ex: p.ex, rest: p.rest ?? 90, target, ...(target ? { lo: p.reps, hi: p.repsHi || p.reps } : {}), sets };

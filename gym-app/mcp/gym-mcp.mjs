@@ -133,7 +133,7 @@ const tools = [
 ];
 
 async function reply(m) {
-  if (m.method === 'initialize') return { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'gym-or-home', version: '1.1' } };
+  if (m.method === 'initialize') return { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'gym-or-home', version: '1.2' } };
   if (m.method === 'ping') return {};
   if (m.method === 'tools/list') return { tools: tools.map(({ run, ...t }) => t) };
   if (m.method !== 'tools/call') throw Object.assign(new Error('Method not found'), { code: -32601 });

@@ -195,7 +195,9 @@ function fakePc() {
   await act('mode', 'home'); assert.match(await page.locator('.next').innerText(), /Legs and glutes/); await shot('today-home'); await act('mode', 'gym');
   await startPush(); assert.deepEqual((await db()).active.items[at].sets.map(s => s.kg), [60, 60, 60, 60]);
   await act('tick', `${at},0`); await act('restSkip'); await page.locator('.card').nth(at).scrollIntoViewIfNeeded(); assert.match(await page.locator('.tip').innerText(), /You got every rep last time\.\s+Use 62\.5 kg/); await shot('next-weight'); await act('useTip', at);
-  assert.deepEqual((await db()).active.items[at].sets.map(s => s.kg), [60, 62.5, 62.5, 62.5], 'only the sets still to do');
+  assert.deepEqual((await db()).active.items[at].sets.map(s => [s.kg, s.reps]), [[60, 8], [62.5, 6], [62.5, 6], [62.5, 6]], 'only the sets still to do, and a heavier weight starts at the bottom of the range');
+  await box(at, 1).fill('60'); await box(at, 1).blur(); await box(at, 1, 'reps').fill('8'); await box(at, 1, 'reps').blur(); await box(at, 1).fill('65'); await box(at, 1).blur(); assert.deepEqual((await db()).active.items[at].sets.map(s => [s.kg, s.reps]), [[60, 8], [65, 6], [65, 6], [65, 6]], 'also when typed'); assert.equal(await box(at, 1, 'reps').inputValue(), '6');
+  await box(at, 1).fill('62.5'); await box(at, 1).blur();
   await act('note', ''); await page.fill('#note', 'Slept badly, <b>left shoulder</b> stiff'); await shot('note'); await page.locator('.shade').click({ position: { x: 5, y: 5 } }); await act('saveNote');
   assert.match(await text(), /left shoulder/); await act('finish'); await act('confirmYes'); await jump(1); await act('home'); assert.match(await page.locator('.next').innerText(), /Done for today\. Next time/);
   await act('tab', 'history'); assert.match(await text(), /3 weeks in a row with 1 session or more/); assert.match(await page.locator('.groups').innerText(), /Not trained yet: shoulders, arms and core|Waiting longest/); await shot('muscles');

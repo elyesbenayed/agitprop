@@ -39,6 +39,11 @@ assert.equal(advice(sets(60, 5, 5, 4), sets(60, 5, 4, 4)), 55, 'short twice runn
 assert.equal(advice(sets(60, 8, 8), sets(60, 5, 4)), null, 'one bad day changes nothing');
 assert.deepEqual([20, 22.5, 15].map(kg => advice(sets(kg, 4, 4), sets(kg, 4, 4))), [null, 20, 12.5], 'never lighter than the bar');
 
+// what a new workout is filled in with: the reps of last time, within what the plan asks for
+const filled = (reps, ...plan) => { run(`db = sanitize({ workouts: [session('a', '', 2, [{ ex: '${plan[0]}', sets: ${sets(60, ...reps)} }])] })`); return json(`itemFromPlan({ ex: '${plan[0]}', sets: 3, reps: ${plan[1]}, repsHi: ${plan[2]} }).sets.map(s => s.reps)`); };
+assert.deepEqual(filled([8, 7, 5], 'bench-press', 6, 8), [8, 7, 5]); assert.deepEqual(filled([12, 9], 'bench-press', 6, 8), [8, 8, 8]);
+assert.deepEqual(filled([15, 14], 'push-up', 8, 12), [15, 14, 14]); assert.deepEqual(json(`(db = emptyDb(), itemFromPlan({ ex: 'squat', sets: 2, reps: 6, repsHi: 8 }).sets.map(s => s.reps))`), [6, 6]);
+
 // merge gives the same log in either order, and once is enough
 run(`var a = sanitize({ workouts: [{ ...session('x', 'gym-push', 3), m: 10 }, { ...session('y', 'gym-push', 2), m: 20 }], gone: { z: 5 } });
   var b = sanitize({ workouts: [{ ...session('x', 'gym-legs', 3), m: 12 }, { ...session('z', 'gym-push', 1), m: 5 }], gone: { y: 20 }, settings: { goal: 5, m: 9 } });

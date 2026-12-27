@@ -26,7 +26,7 @@ files.set('/', files.get('/index.html'));
 
 const routes = {
   'GET /api/summary': api.summary, 'GET /api/history': api.history, 'GET /api/exercises': api.exercises, 'GET /api/exercise': api.exercise, 'GET /api/programs': api.programs,
-  'POST /api/plan': api.savePlan, 'POST /api/plan/check': b => { api.checkPlan(b); return { ok: true }; }, 'POST /api/plan/cancel': api.cancelPlan, 'POST /api/session': api.logSession, 'POST /api/sync': api.sync,
+  'POST /api/plan': api.savePlan, 'POST /api/plan/check': api.checkOnly, 'POST /api/plan/cancel': api.cancelPlan, 'POST /api/session': api.logSession, 'POST /api/sync': api.sync,
 };
 const pair = () => pairing({ host: HOST, port: server.address().port, publicUrl, token: access.token });
 const localRoutes = { 'GET /api/pairing': pair, 'POST /api/pairing/reset': async () => { await access.reset(); return pair(); } };

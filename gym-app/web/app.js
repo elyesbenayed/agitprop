@@ -107,7 +107,9 @@ function weekBar(fresh) {
   return `<section class="week"><svg viewBox="0 0 360 90" role="img" aria-label="${done.length} of ${goal} sessions this week"><rect class="rod" x="0" y="41" width="360" height="8" rx="4"/><rect class="collar" x="118" y="34" width="5" height="22" rx="2"/><rect class="collar" x="237" y="34" width="5" height="22" rx="2"/>${out}</svg>
   <p><strong>${head}</strong><span>${parts.length ? parts.join('') : 'Each session adds a plate'}</span></p></section>`;
 }
-const strip = p => `<span class="strip">${p.items.slice(0, 5).map(i => thumb(ex(i.ex))).join('')}</span>`;
+/** The exercises that show what a session is about: not the warm-up on a bike. */
+const faces = p => { const l = p.items.filter(i => !inMinutes(ex(i.ex))); return l.length ? l : p.items; };
+const strip = p => `<span class="strip">${faces(p).slice(0, 5).map(i => thumb(ex(i.ex))).join('')}</span>`;
 const lastDone = id => { const w = db.workouts.filter(x => x.prog === id).pop(); return w ? 'last done ' + ago(w.start) : ''; };
 const findProgram = id => db.routines.find(r => r.id === id) || GYM_PROGRAMS.find(p => p.id === id) || HOME_PROGRAMS.find(p => p.id === id);
 
@@ -119,7 +121,7 @@ const dayName = r => (r.day === isoDay(Date.now()) ? 'today' : planDay(r));
 function todayCard() {
   const today = isoDay(Date.now()), all = plans(), due = all.find(r => r.day === today) || all.find(r => !r.day || r.day < today);
   const trained = db.workouts.some(w => isoDay(w.start) === today), up = due ? { p: due, why: due.blurb } : nextUp(), lazy = lazyFor(up.p);
-  const what = (p, mins) => `<button class="who" data-a="program" data-x="${esc(p.id)}">${thumb(ex(p.items[0]?.ex))}<span><strong>${esc(p.name)}</strong><span class="meta">${plural(p.items.length, 'exercise')}, about ${mins} min</span></span></button>`;
+  const what = (p, mins) => `<button class="who" data-a="program" data-x="${esc(p.id)}">${thumb(ex(faces(p)[0]?.ex))}<span><strong>${esc(p.name)}</strong><span class="meta">${plural(p.items.length, 'exercise')}, about ${mins} min</span></span></button>`;
   const more = all.filter(r => db.mode === 'home' || r !== due);
   const others = title => (more.length ? `<p class="meta also">${title}</p>${more.map(r => btn('program', r.id, `<strong>${esc(r.name)}</strong><span class="meta">${r.day ? dayName(r) : 'any day'}</span>`, 'planrow')).join('')}` : '');
   if (db.mode === 'home') return `<section class="card next"><p class="meta">${trained ? 'You already trained today. If you want more' : 'Suggested for today'}</p>${what(lazy.p, homeMinutes(lazy.p))}<p>${esc(lazy.why)}.</p>${btn('startHome', lazy.p.id, 'Start', 'main wide')}${others('Prepared by your assistant, for the gym')}</section>`;
@@ -609,7 +611,7 @@ const A = {
   saveBroken() { saveFile('gym-or-home-unreadable.json', loadProblem); },
   startFresh() { closeSheet(); loadProblem = ''; saveNow(); render(0); syncNow(); },
 
-  useTip(i) { const it = db.active.items[i], tip = advice(it.ex, it.lo, it.hi, db.active.id, nthOf(db.active.items, +i)); tipSets(it, tip).forEach(s => { s.kg = tip.kg; }); saveNow(); render(); },
+  useTip(i) { const it = db.active.items[i], tip = advice(it.ex, it.lo, it.hi, db.active.id, nthOf(db.active.items, +i)); tipSets(it, tip).forEach(s => { s.kg = tip.kg; s.reps = it.lo; }); saveNow(); render(); },
   /** A note on the workout in progress (no id) or on a saved session. */
   note(id) {
     const w = id ? db.workouts.find(x => x.id === id) : db.active; if (!w) return;
@@ -650,9 +652,11 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {   // carry a new weight down to the sets not done yet, refresh the plate hint
   const t = ev.target; if (t.dataset.k !== 'kg' || !db.active) return;
-  const it = db.active.items[t.dataset.i], j = +t.dataset.j, v = it.sets[j].kg;
-  it.sets.forEach((s, n) => { if (n > j && !s.done && (s.kg == null || fmt(s.kg) === t.dataset.was)) { s.kg = v; const f = document.querySelector(`input[data-i="${t.dataset.i}"][data-j="${n}"][data-k="kg"]`); if (f) f.value = fmt(v); } });
-  const card = t.closest('.card'), html = plateHint(it, ex(it.ex)), old = card.querySelector('.plates');
+  const it = db.active.items[t.dataset.i], j = +t.dataset.j, v = it.sets[j].kg, e = ex(it.ex), from = parseNum(t.dataset.was || '');
+  const field = (n, k) => document.querySelector(`input[data-i="${t.dataset.i}"][data-j="${n}"][data-k="${k}"]`), harder = it.lo && v != null && from != null && (isAssist(e) ? v < from : v > from);
+  const put = (s, n) => { if (s.kg !== v) { s.kg = v; const f = field(n, 'kg'); if (f) f.value = fmt(v); } if (harder && !s.done) { s.reps = it.lo; const f = field(n, 'reps'); if (f) f.value = fmt(it.lo); } };   // a harder weight starts at the bottom of the range again
+  it.sets.forEach((s, n) => { if (n === j || (n > j && !s.done && (s.kg == null || fmt(s.kg) === t.dataset.was))) put(s, n); });
+  const card = t.closest('.card'), html = plateHint(it, e), old = card.querySelector('.plates');
   if (old) old.remove(); if (html) card.querySelector('.cardhead').insertAdjacentHTML('afterend', html); saveSoon();
 });
 document.addEventListener('focusin', ev => { if (ev.target.dataset && ev.target.dataset.k) { ev.target.dataset.was = fmt(parseNum(ev.target.value)); ev.target.select(); } });
